@@ -27,7 +27,8 @@ extended advertising sets): advertise → a second phone connects → GATT servi
 ## What it does / doesn't
 
 - **Temporary, runtime-only.** `run-temp.sh` stops the stock bridge, runs this one, and restores
-  the stock bridge on Ctrl‑C. **Nothing is installed on disk**; a reboot returns you to stock.
+  the stock bridge on Ctrl‑C or when the terminal is closed. **Nothing is installed on disk**; a reboot
+  returns you to stock.
 - Reproduces the stock bridge's coexistence behaviour — HCI command mux with credit flow,
   per‑activity ownership routing (advertising / scan / connection), resolving‑list and
   filter‑accept‑list virtualization, extended→legacy scan‑report conversion, vendor APCF filter
@@ -62,6 +63,29 @@ devel-su sh run-temp.sh        # stops Jolla's bridge, runs this one; Ctrl-C res
 
 Run your scenario (e.g. the pushTAN device transfer) while it's active, then press **Ctrl‑C** to
 restore the stock bridge.
+
+### S-pushTAN: "VALID-0003 … Min: 1, Max: 32"
+
+If the phones connect but the transfer then fails with
+`Der Wert muss innerhalb der folgenden Grenzen liegen: Min: 1, Max: 32 (VALID-0003 - 400)`, the
+Android model name is probably too long. On the Jolla Phone (2026) it defaults to
+`Jolla Phone (2026) (AppSupport)`: 31 characters, or 37 with the manufacturer in front. Shortening
+it on the *new* phone fixed the transfer for one user
+([#1](https://github.com/nekrondev/appsupport-bridge-bt-re/issues/1)). As root, create
+`/etc/appsupport.conf.d/90-short-model.conf`:
+
+```ini
+[Device]
+ProductModel=Jolla Phone
+```
+
+then reboot and retry. Unlike the bridge itself, this file is a persistent change, and it affects
+the model name that all Android apps see, as well as the per-model quirk lookup in
+`/etc/appsupport-bridge-bt.conf`. Delete it and reboot to undo it.
+
+If you have several pushTAN connections, check that all of them arrived. In the same report, one
+run transferred only one of two; a second run, after restarting the bridge and both apps,
+transferred the other.
 
 ## ⚠️ Disclaimer
 

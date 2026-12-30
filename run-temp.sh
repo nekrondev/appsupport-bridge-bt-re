@@ -1,8 +1,9 @@
 #!/bin/sh
 # run-temp.sh — temporarily run the reimplemented AppSupport BT bridge in place of
 # Jolla's, WITHOUT changing anything on disk. Stops Jolla's bridge, runs ours, bounces
-# container BT so it attaches to ours, then tails the log. On Ctrl-C (or any exit) it
-# kills ours and restarts Jolla's bridge, leaving the phone exactly as it was.
+# container BT so it attaches to ours, then tails the log. On Ctrl-C, a closed
+# terminal or any other exit it kills ours and restarts Jolla's bridge, leaving the phone
+# exactly as it was.
 #
 # Run as root:   devel-su sh /home/defaultuser/run-temp.sh
 #
@@ -11,6 +12,7 @@ set -u
 
 BIN="${BIN:-/home/defaultuser/abbr}"          # the reimplemented bridge binary
 SVC="appsupport-bridge-bt.service"            # Jolla's bridge service
+AIDL_SVC="appsupport-bridge-bt-aidl.service"  # goes down with $SVC (Requisite=)
 LOG="${LOG:-/tmp/abbr.log}"
 DEBUG="${ABBR_DEBUG:-1}"
 
@@ -30,17 +32,20 @@ PID=""
 DONE=0
 restore() {
     [ "$DONE" = 1 ] && return; DONE=1
+    trap '' INT TERM HUP      # a second Ctrl-C must not interrupt the restore
     echo
     echo "[restore] stopping reimpl bridge + restoring Jolla's..."
     [ -n "$PID" ] && kill "$PID" 2>/dev/null
     sleep 1; [ -n "$PID" ] && kill -9 "$PID" 2>/dev/null
     systemctl start "$SVC" 2>/dev/null
+    systemctl start "$AIDL_SVC" 2>/dev/null      # nothing else brings it back up
     sleep 1
     container_bt disable; sleep 1; container_bt enable
     echo "[restore] Jolla bridge: $(systemctl is-active "$SVC" 2>/dev/null). Done."
 }
 trap restore EXIT
-trap 'exit 0' INT TERM
+# HUP: busybox sh skips the EXIT trap on an untrapped SIGHUP (terminal closed).
+trap 'exit 0' INT TERM HUP
 
 echo "[1/4] stopping Jolla bridge ($SVC)"
 systemctl stop "$SVC"; sleep 1
